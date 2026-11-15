@@ -375,3 +375,29 @@ def test_lesson_starts_from_configured_unit(tmp_path):
     ans = tutor.chat(tutor.new_session(), "dạy tôi học")
     assert ans.unit_no == 2  # bỏ qua Unit 1
     assert Settings().start_unit == 6
+
+
+class StreamLLM(FakeLLM):
+    def stream(self, messages):
+        self.calls.append(messages)
+        for tok in ["Xin ", "chào"]:
+            yield Msg(tok)
+
+
+def test_streaming_passes_tokens_and_saves_full_reply(tmp_path):
+    cfg = Settings(root=tmp_path, start_unit=1)
+    llm, store = StreamLLM(), ConversationStore(":memory:")
+    tutor = Tutor(cfg, FakeRetriever(cfg), llm, store)
+    got = []
+    ans = tutor.chat(tutor.new_session(), "dạy tôi học", got.append)
+    assert got == ["Xin ", "chào"] and ans.text == "Xin chào"
+
+
+def test_lesson_does_not_need_the_retriever(tmp_path):
+    """Học theo Unit không được nạp mô hình embedding (nặng); chỉ chat tự do mới cần."""
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "parents.json").write_text(json.dumps(PARENTS), encoding="utf-8")
+    cfg = Settings(root=tmp_path, start_unit=1)
+    tutor = Tutor(cfg, None, FakeLLM(), ConversationStore(":memory:"))  # không có chroma_db: Retriever() sẽ lỗi nếu bị tạo
+    assert tutor.chat(tutor.new_session(), "dạy tôi học").mode == "lesson"

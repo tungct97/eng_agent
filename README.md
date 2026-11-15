@@ -94,6 +94,14 @@ hoặc biến môi trường `ENG_AGENT_START_UNIT`; `/learn N` vẫn mở thẳ
 
 Lệnh trong lúc chat: `/learn [N]`, `/next`, `/style [mô tả|off]`, `/progress`, `/new`, `/help`, `/quit`.
 
+## Chạy nhanh hơn (máy chỉ có CPU)
+
+- Câu trả lời được in dần từng đoạn (streaming), nên thấy chữ hiện ngay thay vì đợi cả câu.
+- Học theo Unit **không nạp** mô hình embedding `bge-m3`; chỉ khi chat tự do (tìm sách) mới nạp. Khởi động nhanh, đỡ ~2 GB RAM.
+- `llm_keep_alive` giữ model trong RAM 30 phút, `llm_num_predict` chặn câu trả lời dài, `llm_num_ctx=6144`.
+- `ENG_AGENT_THREADS=8` đặt số luồng CPU cho Ollama (mặc định Ollama dùng số nhân vật lý). Thử 4, 6, 8 xem mức nào nhanh nhất.
+- Dùng model nhỏ hơn: `ENG_AGENT_LLM_MODEL=qwen2.5:3b-instruct`.
+
 ## Cấu trúc mã
 
 ```

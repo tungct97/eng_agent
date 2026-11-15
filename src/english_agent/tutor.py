@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .config import Settings
 from .memory import ConversationStore, Message
-from .retrieval import Retriever, assemble, fix_text, unit_key
+from .retrieval import Retriever, assemble, fix_text, load_parents, unit_key
 
 SYSTEM = """You are a friendly English tutor for a Vietnamese learner, in an ongoing conversation.
 - For textbook content use ONLY the excerpts provided in the latest message; do not invent textbook content.
@@ -181,16 +181,36 @@ class Answer:
 class Tutor:
     def __init__(self, cfg: Settings, retriever: Retriever | None = None, llm=None, store: ConversationStore | None = None):
         self.cfg = cfg
-        self.retriever = retriever or Retriever(cfg)
-        self.parents = self.retriever.parents
+        self._retriever = retriever  # chỉ nạp mô hình embedding (nặng, ~2 GB) khi thật sự cần tìm sách, không cần khi học theo Unit
+        self.parents = retriever.parents if retriever else load_parents(cfg.parents_path)
         self.store = store or ConversationStore(cfg.db_path)
         if llm is None:
             from langchain_ollama import ChatOllama
 
-            llm = ChatOllama(model=cfg.llm_model, temperature=0.2, num_ctx=cfg.llm_num_ctx)
+            opts = {"num_thread": cfg.llm_num_thread} if cfg.llm_num_thread else {}
+            llm = ChatOllama(
+                model=cfg.llm_model, temperature=0.2, num_ctx=cfg.llm_num_ctx, num_predict=cfg.llm_num_predict,
+                keep_alive=cfg.llm_keep_alive, **opts,
+            )
         self.llm = llm
         self.unit_numbers = sorted(p["unit_no"] for p in self.parents.values())
         self._parts: dict[str, list[str]] = {}
+
+    @property
+    def retriever(self) -> Retriever:
+        if self._retriever is None:
+            self._retriever = Retriever(self.cfg)
+        return self._retriever
+
+    def _generate(self, messages, on_token=None) -> str:
+        """Gọi LLM; nếu có on_token thì in dần từng đoạn (cảm giác nhanh hơn nhiều vì không phải đợi cả câu)."""
+        if on_token and hasattr(self.llm, "stream"):
+            out = []
+            for chunk in self.llm.stream(messages):
+                out.append(chunk.content)
+                on_token(chunk.content)
+            return "".join(out)
+        return self.llm.invoke(messages).content
 
     # ------------------------------------------------------------ phiên
     def new_session(self) -> int:
@@ -250,7 +270,7 @@ class Tutor:
         return out if 3 <= len(out) <= 200 else text
 
     # ------------------------------------------------------------ một lượt chat
-    def chat(self, session_id: int, text: str) -> Answer:
+    def chat(self, session_id: int, text: str, on_token=None) -> Answer:
         text = fix_text(text)
         if not text:
             return Answer("")
@@ -333,7 +353,7 @@ class Tutor:
         messages = [("system", system)]
         messages += [(m.role, m.content[: self.cfg.history_chars]) for m in history]
         messages.append(("human", "\n\n".join(human)))
-        reply = self.llm.invoke(messages).content
+        reply = self._generate(messages, on_token)
         if commit:  # chỉ lưu vị trí sau khi LLM trả lời xong
             self.store.set_lesson(session_id, commit[0], commit[1], reply[:2500] if commit[2] else None)
 

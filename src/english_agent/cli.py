@@ -77,15 +77,27 @@ HELP = """Lệnh trong lúc chat:
 Cũng có thể nói tự nhiên: "dạy tôi unit 5", "bài tiếp"."""
 
 
-def _print_answer(ans) -> None:
+_streamed: list[bool] = []
+
+
+def _print_answer(ans, streamed: bool = False) -> None:
     from .tutor import PHASE_LABEL
 
-    print(ans.text)
+    if _streamed:  # câu trả lời đã được in dần từng đoạn
+        print()
+    else:  # trả lời có sẵn (không gọi LLM), ví dụ thông báo đã học hết
+        print(ans.text)
+    _streamed.clear()
     for p in ans.images:
         print("[ảnh]", p)
     if ans.unit_no and ans.part:
         label = PHASE_LABEL.get(ans.phase or "", "tóm tắt")
         print(f"[Unit {ans.unit_no} · phần {ans.part[0]}/{ans.part[1]} · {label}]")
+
+
+def _stream(token: str) -> None:
+    _streamed.append(True)
+    print(token, end="", flush=True)
 
 
 def cmd_ask(cfg: Settings, a) -> None:
@@ -104,7 +116,7 @@ def cmd_ask(cfg: Settings, a) -> None:
         sid = tutor.new_session()
 
     if a.question:
-        return _print_answer(tutor.chat(sid, a.question))
+        return _print_answer(tutor.chat(sid, a.question, _stream), True)
 
     past = tutor.store.history(sid)
     print(f"Phiên #{sid} ({len(past)} tin nhắn đã lưu trong {cfg.db_path}). Gõ /help để xem lệnh.")
@@ -140,10 +152,10 @@ def cmd_ask(cfg: Settings, a) -> None:
         elif cmd in ("/learn", "/next"):
             q = f"dạy tôi unit {arg.strip()}" if cmd == "/learn" and arg.strip().isdigit() else (
                 "dạy tôi học theo unit" if cmd == "/learn" else "bài tiếp")
-            _print_answer(tutor.chat(sid, q))
+            _print_answer(tutor.chat(sid, q, _stream), True)
         else:
             try:
-                _print_answer(tutor.chat(sid, q))
+                _print_answer(tutor.chat(sid, q, _stream), True)
             except Exception as e:  # ví dụ Ollama chưa chạy; tin nhắn chưa được lưu nên gõ lại được
                 print(f"Lỗi: {e}")
 

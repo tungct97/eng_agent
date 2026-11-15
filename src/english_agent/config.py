@@ -6,7 +6,7 @@ Thư mục gốc dữ liệu mặc định là "." (nơi bạn chạy lệnh, th
     chroma_db/  vector DB (không commit)
     conversations.db  hội thoại + tiến độ học (không commit)
 Đổi bằng biến môi trường:
-    ENG_AGENT_ROOT, ENG_AGENT_EMBED_MODEL, ENG_AGENT_LLM_MODEL, ENG_AGENT_START_UNIT
+    ENG_AGENT_ROOT, ENG_AGENT_EMBED_MODEL, ENG_AGENT_LLM_MODEL, ENG_AGENT_START_UNIT, ENG_AGENT_THREADS
 """
 from __future__ import annotations
 
@@ -22,7 +22,10 @@ class Settings:
     # mô hình (embedding dùng ở cả index lẫn truy vấn nên PHẢI lấy từ đây, không viết lại ở chỗ khác)
     embed_model: str = field(default_factory=lambda: os.getenv("ENG_AGENT_EMBED_MODEL", "BAAI/bge-m3"))
     llm_model: str = field(default_factory=lambda: os.getenv("ENG_AGENT_LLM_MODEL", "qwen2.5:7b-instruct"))
-    llm_num_ctx: int = 8192  # mặc định của Ollama chỉ ~2k token, ngữ cảnh dài sẽ bị cắt âm thầm
+    llm_num_ctx: int = 6144  # mặc định của Ollama chỉ ~2k token, ngữ cảnh dài sẽ bị cắt âm thầm; lớn hơn = chậm + tốn RAM hơn
+    llm_num_predict: int = 600  # trần số token mỗi câu trả lời (chặn trả lời dông dài)
+    llm_keep_alive: str = "30m"  # giữ model trong RAM giữa các lượt (mặc định Ollama bỏ sau 5 phút -> nạp lại rất lâu)
+    llm_num_thread: int | None = field(default_factory=lambda: int(os.environ["ENG_AGENT_THREADS"]) if os.getenv("ENG_AGENT_THREADS") else None)
 
     # truy vấn
     top_k: int = 6  # số chunk con lấy về
@@ -32,8 +35,8 @@ class Settings:
 
     # hội thoại / học theo Unit
     start_unit: int = field(default_factory=lambda: int(os.getenv("ENG_AGENT_START_UNIT", "6")))  # Unit đầu tiên khi bắt đầu học
-    history_messages: int = 8  # số tin nhắn gần nhất đưa lại cho LLM (4 lượt hỏi-đáp)
-    history_chars: int = 1200  # cắt mỗi tin trong lịch sử cho gọn
+    history_messages: int = 6  # số tin nhắn gần nhất đưa lại cho LLM (4 lượt hỏi-đáp)
+    history_chars: int = 900  # cắt mỗi tin trong lịch sử cho gọn
     rewrite_queries: bool = True  # viết lại câu hỏi nối tiếp thành câu tìm kiếm đầy đủ (tốn thêm 1 lần gọi LLM)
 
     # ---- đường dẫn dẫn xuất ----
