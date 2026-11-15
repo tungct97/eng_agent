@@ -401,3 +401,50 @@ def test_lesson_does_not_need_the_retriever(tmp_path):
     cfg = Settings(root=tmp_path, start_unit=1)
     tutor = Tutor(cfg, None, FakeLLM(), ConversationStore(":memory:"))  # không có chroma_db: Retriever() sẽ lỗi nếu bị tạo
     assert tutor.chat(tutor.new_session(), "dạy tôi học").mode == "lesson"
+
+
+# ----------------------------------------------------------------- chọn lại phiên cũ
+def _store_with_two_sessions(path):
+    store = ConversationStore(path)
+    a, b = store.new_session(), store.new_session()
+    store.add_message(a, "user", "dạy tôi unit 6")
+    store.set_current_unit(a, 6)
+    store.set_lesson(a, 1, 3, "intro")
+    store.add_message(b, "user", "bruise nghĩa là gì")
+    store.new_session()  # phiên rỗng không hiện trong menu
+    return store, a, b
+
+
+def test_sessions_survive_restart_and_list_shows_where_you_stopped(tmp_path):
+    from english_agent.cli import session_line
+
+    db = tmp_path / "c.db"
+    store, a, b = _store_with_two_sessions(db)
+    store.close()
+    again = ConversationStore(db)  # tắt máy / mở lại
+    row = next(r for r in again.list_sessions() if r["id"] == a)
+    assert "đang học Unit 6 · phần 2" in session_line(row) and "dạy tôi unit 6" in session_line(row)
+    assert again.session(a)["lesson_part"] == 1 and again.session(a)["part_intro"] == "intro"
+
+
+def test_choose_session_menu(tmp_path):
+    from english_agent.cli import choose_session
+
+    store, a, b = _store_with_two_sessions(":memory:")
+    shown = []
+    assert choose_session(store, ask=lambda _: "#%d" % a, out=shown.append) == a
+    assert any("dạy tôi unit 6" in line for line in shown) and not any("(trống)" in line for line in shown)
+    assert choose_session(store, ask=lambda _: "", out=lambda *_: None) is None  # Enter = phiên mới
+    answers = iter(["99", str(b)])  # số sai -> hỏi lại
+    assert choose_session(store, ask=lambda _: next(answers), out=lambda *_: None) == b
+    assert choose_session(ConversationStore(":memory:"), ask=lambda _: 1 / 0) is None  # chưa có phiên: không hỏi
+
+
+def test_rename_and_delete_session():
+    store, a, b = _store_with_two_sessions(":memory:")
+    store.rename_session(a, "Unit 6 - tiền tố")
+    assert store.session(a)["title"] == "Unit 6 - tiền tố"
+    store.set_progress(6, "learning")
+    store.delete_session(b)
+    assert b not in [r["id"] for r in store.list_sessions()] and store.history(b) == []
+    assert store.progress() == {6: "learning"}  # tiến độ học dùng chung, không bị xoá theo

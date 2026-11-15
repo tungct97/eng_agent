@@ -100,11 +100,19 @@ class ConversationStore:
 
     def list_sessions(self) -> list[dict]:
         rows = self.db.execute(
-            """SELECT s.id, s.title, s.current_unit, s.created_at, s.updated_at, COUNT(m.id) AS messages
+            """SELECT s.id, s.title, s.current_unit, s.lesson_part, s.lesson_step, s.created_at, s.updated_at, COUNT(m.id) AS messages
                FROM sessions s LEFT JOIN messages m ON m.session_id = s.id
                GROUP BY s.id ORDER BY s.updated_at DESC, s.id DESC"""
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def rename_session(self, sid: int, title: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE sessions SET title=? WHERE id=?", (title.strip()[:80] or None, sid))
+
+    def delete_session(self, sid: int) -> None:
+        with self.db:  # tin nhắn xoá theo (ON DELETE CASCADE); tiến độ học từng Unit dùng chung nên giữ nguyên
+            self.db.execute("DELETE FROM sessions WHERE id=?", (sid,))
 
     def set_current_unit(self, sid: int, unit: int | None) -> None:
         """Đặt Unit đang học. Đổi sang Unit khác thì bước học về 0; đặt lại đúng Unit hiện tại thì giữ nguyên bước."""

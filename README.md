@@ -92,6 +92,10 @@ Cấu hình qua biến môi trường `ENG_AGENT_ROOT`, `ENG_AGENT_EMBED_MODEL`,
 Mặc định lần học đầu bắt đầu từ **Unit 6** (Unit đã xong thì bỏ qua). Đổi bằng `eng-agent ask --start-unit 1`
 hoặc biến môi trường `ENG_AGENT_START_UNIT`; `/learn N` vẫn mở thẳng Unit N.
 
+**Học tiếp phiên cũ:** mọi phiên (tin nhắn, Unit đang học, đang ở phần nào) đã nằm trong `conversations.db`, tắt máy
+không mất. Chạy `eng-agent ask` sẽ hiện danh sách phiên đã lưu để bạn gõ số chọn phiên muốn học tiếp (Enter = phiên mới);
+`ask -c` mở thẳng phiên gần nhất, `ask -s N` mở phiên N. Trong lúc chat: `/sessions`, `/switch N`, `/rename tên`, `/delete N`.
+
 Lệnh trong lúc chat: `/learn [N]`, `/next`, `/style [mô tả|off]`, `/progress`, `/new`, `/help`, `/quit`.
 
 ## Chạy nhanh hơn (máy chỉ có CPU)
